@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar — incluAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="script.js"></script>
+</head>
+
+<body>
+
+<main id="conteudo">
+
+<section class="container split">
+
+  <div class="panel">
+
+    <h1 style="font-size:2.4rem">
+      Que bom ter você de volta!
+    </h1>
+
+    <p style="margin-top:16px;opacity:.9">
+      Continue sua jornada com o incluAI. Nossa assistente está pronta para ajudar você a encontrar lugares mais acessíveis e inclusivos.
+    </p>
+
+  </div>
+
+
+  <form class="card" id="formLogin">
+
+    <h2 style="font-size:1.7rem;margin-bottom:24px">
+      Entre na sua conta
+    </h2>
+
+
+    <div class="field">
+
+      <label for="email">E-mail</label>
+
+      <input
+        type="email"
+        id="email"
+        placeholder="seuemail@exemplo.com"
+        autocomplete="email"
+        required
+      >
+
+    </div>
+
+
+    <div class="field">
+
+      <label for="senha">Senha</label>
+
+      <div style="position:relative">
+
+        <input
+          type="password"
+          id="senha"
+          placeholder="Digite sua senha"
+          autocomplete="current-password"
+          required
+          style="padding-right:85px"
+        >
+
+        <button
+          type="button"
+          id="mostrarSenha"
+          aria-label="Mostrar senha"
+          aria-pressed="false"
+          style="
+            position:absolute;
+            right:12px;
+            top:50%;
+            transform:translateY(-50%);
+            border:0;
+            background:none;
+            color:var(--indigo);
+            font:600 .85rem Figtree;
+            cursor:pointer;
+          "
+        >
+          Mostrar
+        </button>
+
+      </div>
+
+    </div>
+
+
+    <button
+      class="btn"
+      type="submit"
+      id="btnEntrar"
+      style="width:100%;margin-top:8px"
+    >
+      Entrar
+    </button>
+
+
+    <p
+      id="mensagem"
+      role="alert"
+      aria-live="polite"
+      style="margin-top:14px;text-align:center;font-size:.9rem"
+    ></p>
+
+
+    <p style="text-align:center;margin-top:22px;color:var(--muted)">
+
+      Ainda não tem uma conta?
+
+      <a
+        href="cadastro.html"
+        style="color:var(--indigo);font-weight:700"
+      >
+        Cadastre-se
+      </a>
+
+    </p>
+
+  </form>
+
+</section>
+
+</main>
+
+
+<script type="module">
+
+import { auth, db } from "./firebase.js";
+
+import {
+  signInWithEmailAndPassword
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  doc,
+  getDoc
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+
+const form = document.getElementById("formLogin");
+
+const emailInput = document.getElementById("email");
+
+const senhaInput = document.getElementById("senha");
+
+const botao = document.getElementById("btnEntrar");
+
+const mensagem = document.getElementById("mensagem");
+
+const mostrarSenha = document.getElementById("mostrarSenha");
+
+
+// MOSTRAR OU OCULTAR SENHA
+
+mostrarSenha.addEventListener("click", () => {
+
+  const mostrar = senhaInput.type === "password";
+
+  senhaInput.type = mostrar ? "text" : "password";
+
+  mostrarSenha.textContent = mostrar ? "Ocultar" : "Mostrar";
+
+  mostrarSenha.setAttribute(
+    "aria-label",
+    mostrar ? "Ocultar senha" : "Mostrar senha"
+  );
+
+  mostrarSenha.setAttribute(
+    "aria-pressed",
+    String(mostrar)
+  );
+
+});
+
+
+form.addEventListener("submit", async (e) => {
+
+  e.preventDefault();
+
+  const email = emailInput.value.trim();
+
+  const senha = senhaInput.value;
+
+  botao.disabled = true;
+
+  botao.textContent = "Entrando...";
+
+  mensagem.textContent = "";
+
+
+  try {
+
+    const resultado = await signInWithEmailAndPassword(
+      auth,
+      email,
+      senha
+    );
+
+    const usuario = resultado.user;
+
+
+    const referencia = doc(
+      db,
+      "usuarios",
+      usuario.uid
+    );
+
+    const documento = await getDoc(referencia);
+
+    const dados = documento.exists()
+      ? documento.data()
+      : {};
+
+    const nome = dados.nome || usuario.displayName || "";
+
+
+    localStorage.setItem(
+      "incluai_user",
+      JSON.stringify({
+        uid: usuario.uid,
+        nome: nome,
+        email: usuario.email
+      })
+    );
+
+    localStorage.setItem(
+      "incluai_perfil",
+      JSON.stringify({
+        nome: nome
+      })
+    );
+
+
+    mensagem.style.color = "var(--sage)";
+
+    mensagem.textContent = "Login realizado com sucesso!";
+
+
+    location.href = "assistente.html";
+
+
+  } catch (erro) {
+
+    console.error("Erro no login:", erro);
+
+    mensagem.style.color = "#c0392b";
+
+
+    if (
+      erro.code === "auth/invalid-credential" ||
+      erro.code === "auth/user-not-found" ||
+      erro.code === "auth/wrong-password"
+    ) {
+
+      mensagem.textContent = "E-mail ou senha incorretos.";
+
+    } else if (erro.code === "auth/invalid-email") {
+
+      mensagem.textContent = "Digite um e-mail válido.";
+
+    } else {
+
+      mensagem.textContent = "Não foi possível entrar. Tente novamente.";
+
+    }
+
+
+    botao.disabled = false;
+
+    botao.textContent = "Entrar";
+
+  }
+
+});
+
+</script>
+
+</body>
+
+</html>

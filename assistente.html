@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistente — incluAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="script.js"></script>
+</head>
+
+<body>
+
+<main id="conteudo">
+
+<div class="container chat-layout">
+
+  <section class="chat" aria-label="Conversa">
+
+    <div class="chat-head">
+      <strong><img src="img/svg/cerebro.svg" alt=""> Assistente incluAI</strong>
+
+      <button class="btn outline small" id="nova">Nova conversa</button>
+    </div>
+
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+
+    <form id="f">
+
+      <label for="txt" class="skip">Mensagem</label>
+
+      <input
+        id="txt"
+        placeholder='Ex: "Sou cadeirante e quero um restaurante em Campinas"'
+        autocomplete="off">
+
+      <button class="btn" type="submit">Enviar</button>
+
+    </form>
+
+  </section>
+
+  <section>
+
+    <h2>Lugares encontrados</h2>
+
+    <div id="lugares" style="margin-top:14px">
+      <p class="empty"> Peça um lugar e os resultados aparecem aqui.</p>
+    </div>
+
+  </section>
+</div>
+
+
+<script type="module">
+
+import { auth, db } from "./firebase.js";
+
+import {
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  doc,
+  getDoc,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+
+const msgs = document.getElementById("msgs");
+
+const txt = document.getElementById("txt");
+
+const form = document.getElementById("f");
+
+const nova = document.getElementById("nova");
+
+const lugares = document.getElementById("lugares");
+
+
+
+let conversa = [];
+
+let perfil = {
+  deficiencias: [],
+  cidade: ""
+};
+
+let pesquisas = [];
+
+let usuarioAtual = null;
+
+let dadosRef = null;
+
+let perfilRef = null;
+
+let carregado = false;
+
+let filaSalvamento = Promise.resolve();
+
+
+
+const TIPOS = {
+
+  fisica: [
+
+    "cadeirante",
+    "cadeira de rodas",
+    "cadeira de roda",
+    "muleta",
+    "fisica",
+    "fisico",
+    "deficiencia fisica",
+    "mobilidade reduzida",
+    "dificuldade para andar"
+
+  ],
+
+  visual: [
+
+    "cego",
+    "cega",
+    "cego total",
+    "deficiencia visual",
+    "baixa visao",
+    "visual",
+    "enxergo pouco",
+    "nao enxergo"
+
+  ],
+
+  auditiva: [
+
+    "surdo",
+    "surda",
+    "deficiencia auditiva",
+    "auditiva",
+    "libras",
+    "nao escuto",
+    "dificuldade auditiva"
+
+  ],
+
+  autismo: [
+
+    "autismo",
+    "autista",
+    "tea",
+    "espectro autista",
+    "transtorno do espectro autista"
+
+  ],
+
+  intelectual: [
+
+    "intelectual",
+    "deficiencia intelectual",
+    "sindrome de down",
+    "down"
+
+  ]
+
+};
+
+
+
+const TERMOS = {
+
+  fisica: "acessível rampa cadeirante mobilidade reduzida",
+
+  visual: "acessível piso tátil braille",
+
+  auditiva: "atendimento em Libras acessibilidade auditiva",
+
+  autismo: "ambiente tranquilo pouco barulho",
+
+  intelectual: "acessibilidade atendimento inclusivo"
+
+};
+
+
+
+const LUGARES = {
+
+  restaurante: [
+    "restaurante",
+    "restaurantes"
+  ],
+
+  lanchonete: [
+    "lanchonete",
+    "lanchonetes"
+  ],
+
+  bar: [
+    "bar",
+    "bares"
+  ],
+
+  cafe: [
+    "cafe",
+    "cafes",
+    "cafeteria",
+    "cafeterias"
+  ],
+
+  hospital: [
+    "hospital",
+    "hospitais"
+  ],
+
+  farmacia: [
+    "farmacia",
+    "farmacias"
+  ],
+
+  parque: [
+    "parque",
+    "parques"
+  ],
+
+  shopping: [
+    "shopping",
+    "shoppings"
+  ],
+
+  cinema: [
+    "cinema",
+    "cinemas"
+  ],
+
+  teatro: [
+    "teatro",
+    "teatros"
+  ],
+
+  museu: [
+    "museu",
+    "museus"
+  ],
+
+  hotel: [
+    "hotel",
+    "hoteis"
+  ],
+
+  mercado: [
+    "mercado",
+    "mercados",
+    "supermercado",
+    "supermercados"
+  ],
+
+  academia: [
+    "academia",
+    "academias"
+  ],
+
+  escola: [
+    "escola",
+    "escolas"
+  ]
+
+};
+
+
+
+function normalizar(texto) {
+
+  return texto
+
+    .toLowerCase()
+
+    .normalize("NFD")
+
+    .replace(/[\u0300-\u036f]/g, "")
+
+    .trim();
+
+}
+
+
+function identificarLugar(texto) {
+
+  const palavras = normalizar(texto);
+
+  for (const [tipo, variacoes] of Object.entries(LUGARES)) {
+
+    const encontrou = variacoes.some(palavra => {
+
+      const regex = new RegExp(
+        `\\b${palavra}\\b`,
+        "i"
+      );
+
+      return regex.test(palavras);
+
+    });
+
+    if (encontrou) {
+
+      return tipo;
+
+    }
+
+  }
+
+  return null;
+
+}
+
+
+
+function identificarDeficiencias(texto) {
+
+  const palavras = normalizar(texto);
+
+  const encontradas = [];
+
+  for (const [tipo, variacoes] of Object.entries(TIPOS)) {
+
+    const encontrou = variacoes.some(palavra => {
+
+      const termo = normalizar(palavra);
+
+      const regex = new RegExp(
+        `\\b${termo}\\b`,
+        "i"
+      );
+
+      return regex.test(palavras);
+
+    });
+
+    if (encontrou) {
+
+      encontradas.push(tipo);
+
+    }
+
+  }
+
+  return encontradas;
+
+}
+
+
+
+function definirReferencia(uid) {
+
+  perfilRef = doc(
+    db,
+    "usuarios",
+    uid
+  );
+
+  dadosRef = doc(
+    db,
+    "usuarios",
+    uid,
+    "dados",
+    "assistente"
+  );
+
+}
+
+
+
+function salvarDados() {
+
+  if (!dadosRef || !perfilRef || !carregado) {
+
+    return Promise.resolve();
+
+  }
+
+  const dadosAssistente = {
+
+    conversas: [...conversa],
+
+    pesquisas: [...pesquisas],
+
+    atualizadoEm: new Date()
+
+  };
+
+
+  const dadosPerfil = {
+
+    cidade: perfil.cidade || "",
+
+    deficiencias: [...(perfil.deficiencias || [])],
+
+    atualizadoEm: new Date()
+
+  };
+
+
+  filaSalvamento = filaSalvamento.then(async () => {
+
+    // Salvar conversas e pesquisas
+
+    await setDoc(
+      dadosRef,
+      dadosAssistente,
+      { merge: true }
+    );
+
+
+
+    await setDoc(
+      perfilRef,
+      dadosPerfil,
+      { merge: true }
+    );
+
+  }).catch(erro => {
+
+    console.error("Erro ao salvar dados:", erro);
+
+    if (typeof window.toast === "function") {
+
+      window.toast("Não foi possível salvar as informações.");
+
+    }
+
+  });
+
+  return filaSalvamento;
+
+}
+
+
+
+async function carregarDados() {
+
+  try {
+
+    const [documento, perfilDocumento] = await Promise.all([
+
+      getDoc(dadosRef),
+
+      getDoc(perfilRef)
+
+    ]);
+
+
+
+    const dadosPerfil = perfilDocumento.exists()
+      ? perfilDocumento.data()
+      : {};
+
+
+
+    if (documento.exists()) {
+
+      const dados = documento.data();
+
+      conversa = Array.isArray(dados.conversas)
+        ? dados.conversas
+        : [];
+
+      pesquisas = Array.isArray(dados.pesquisas)
+        ? dados.pesquisas
+        : [];
+
+    } else {
+
+      conversa = [];
+
+      pesquisas = [];
+
+    }
+
+
+
+    perfil = {
+
+      cidade: dadosPerfil.cidade || "",
+
+      deficiencias: Array.isArray(dadosPerfil.deficiencias)
+        ? [...dadosPerfil.deficiencias]
+        : []
+
+    };
+
+
+
+    msgs.innerHTML = "";
+
+    if (conversa.length > 0) {
+
+      conversa.forEach(m => {
+
+        add(m.role, m.text, false);
+
+      });
+
+    } else {
+
+      inicio();
+
+    }
+
+    carregado = true;
+
+  } catch (erro) {
+
+    console.error("Erro ao carregar dados:", erro);
+
+    msgs.innerHTML = "";
+
+    add(
+
+      "bot",
+
+      "Não consegui carregar suas conversas. Tente atualizar a página.",
+
+      false
+
+    );
+
+  }
+
+}
+
+
+
+function add(role, text, save = true) {
+
+  const p = document.createElement("p");
+
+  p.className = "msg " + role;
+
+  p.textContent = text;
+
+  msgs.appendChild(p);
+
+  msgs.scrollTop = msgs.scrollHeight;
+
+  if (save) {
+
+    conversa.push({
+
+      role,
+
+      text
+
+    });
+
+    salvarDados();
+
+  }
+
+}
+
+
+
+function inicio() {
+
+  add(
+
+    "bot",
+
+    "Olá! Eu sou a assistente da incluAI 💙 Me conta: você tem alguma deficiência ou necessidade de acessibilidade? E em qual cidade você mora?"
+
+  );
+
+}
+
+
+
+function identificarCidade(texto) {
+
+  const resultado = texto.match(
+
+    /(?:moro em|na cidade de|cidade de|em)\s+([a-zà-ú][a-zà-ú\s'-]*?)(?=\s+(?:e quero|e procuro|quero|procuro|para|por favor|tambem)\b|[.,!?]|$)/i
+
+  );
+
+  if (resultado) {
+
+    return resultado[1].trim();
+
+  }
+
+  return null;
+
+}
+
+
+
+function aguardandoCidade() {
+
+  const ultimaMensagemBot = [...conversa]
+
+    .reverse()
+
+    .find(m => m.role === "bot");
+
+  if (!ultimaMensagemBot) {
+
+    return false;
+
+  }
+
+  const texto = normalizar(ultimaMensagemBot.text);
+
+  return (
+
+    texto.includes("qual cidade") ||
+
+    texto.includes("em qual cidade") ||
+
+    texto.includes("cidade voce")
+
+  );
+
+}
+
+
+
+function responder(mensagem) {
+
+  const texto = normalizar(mensagem);
+
+  perfil.deficiencias = perfil.deficiencias || [];
+
+  let mudou = false;
+
+
+
+  const deficienciasEncontradas = identificarDeficiencias(mensagem);
+
+  for (const tipo of deficienciasEncontradas) {
+
+    if (!perfil.deficiencias.includes(tipo)) {
+
+      perfil.deficiencias.push(tipo);
+
+      mudou = true;
+
+    }
+
+  }
+
+
+
+  const cidadeEncontrada = identificarCidade(mensagem);
+
+  const lugarEncontrado = identificarLugar(mensagem);
+
+  const aguardando = aguardandoCidade();
+
+  if (cidadeEncontrada) {
+
+    perfil.cidade = cidadeEncontrada;
+
+    mudou = true;
+
+  } else if (
+
+    aguardando &&
+
+    !lugarEncontrado &&
+
+    deficienciasEncontradas.length === 0 &&
+
+    !/\b(nao sei|ainda nao sei|qualquer cidade)\b/i.test(texto)
+
+  ) {
+
+    if (texto.length <= 60) {
+
+      perfil.cidade = mensagem.trim();
+
+      mudou = true;
+
+    }
+
+  }
+
+
+
+  if (mudou) {
+
+    salvarDados();
+
+    if (typeof window.toast === "function") {
+
+      window.toast("Perfil atualizado!");
+
+    }
+
+  }
+
+
+
+  const temDeficiencia = perfil.deficiencias.length > 0;
+
+  const temCidade = Boolean(perfil.cidade);
+
+
+
+  if (lugarEncontrado) {
+
+    if (!temCidade) {
+
+      return `Entendi! Você procura ${lugarEncontrado}. Em qual cidade gostaria de encontrar esse lugar?`;
+
+    }
+
+    const termos = perfil.deficiencias
+
+      .map(d => TERMOS[d])
+
+      .filter(Boolean)
+
+      .join(" ") || "acessibilidade";
+
+    const busca = `${lugarEncontrado} ${termos} em ${perfil.cidade}`;
+
+    mostrar(busca);
+
+
+
+    pesquisas.unshift({
+
+      busca,
+
+      data: new Date().toLocaleString("pt-BR")
+
+    });
+
+    salvarDados();
+
+
+    return `Encontrei uma busca por ${lugarEncontrado} em ${perfil.cidade}! 💙 Os resultados estão ao lado. Confira diretamente com os estabelecimentos quais recursos de acessibilidade eles oferecem.`;
+
+  }
+
+
+
+  if (temDeficiencia && !temCidade) {
+
+    if (deficienciasEncontradas.length > 0) {
+
+      return "Entendi! 💙 Já identifiquei suas necessidades de acessibilidade. Agora me conta: em qual cidade você gostaria de encontrar lugares?";
+
+    }
+
+    return "Já tenho suas necessidades de acessibilidade registradas! Agora só preciso saber em qual cidade você deseja procurar lugares.";
+
+  }
+
+
+
+  if (temCidade && mudou && !lugarEncontrado) {
+
+    if (temDeficiencia) {
+
+      return `Perfeito! Vou considerar suas necessidades de acessibilidade nas buscas em ${perfil.cidade}. Que tipo de lugar você procura? Pode ser restaurante, parque, cinema, hospital ou outro.`;
+
+    }
+
+    return `Certo! Vamos procurar lugares em ${perfil.cidade}. Qual tipo de estabelecimento você gostaria de encontrar?`;
+
+  }
+
+
+
+  if (temDeficiencia && temCidade) {
+
+    return `Entendi! Vou continuar considerando suas necessidades de acessibilidade e sua cidade (${perfil.cidade}). Que tipo de lugar você gostaria de encontrar?`;
+
+  }
+
+
+
+  if (temCidade) {
+
+    return `Certo! Você está procurando lugares em ${perfil.cidade}. Qual estabelecimento gostaria de encontrar?`;
+
+  }
+
+
+
+  return "Pode me contar um pouco mais sobre o que você procura? Posso ajudar a encontrar restaurantes, parques, cinemas, hospitais e outros lugares considerando suas necessidades.";
+
+}
+
+
+
+function mostrar(busca) {
+
+  const url =
+
+    "https://www.google.com/maps/search/" +
+
+    encodeURIComponent(busca);
+
+  lugares.innerHTML = "";
+
+
+
+  const card = document.createElement("div");
+
+  card.className = "card place";
+
+
+  // TÍTULO
+
+  const titulo = document.createElement("h3");
+
+  titulo.textContent = busca;
+
+
+
+  const descricao = document.createElement("p");
+
+  descricao.textContent =
+
+    "Busca de lugares considerando os termos de acessibilidade informados. Confirme os recursos disponíveis diretamente com o estabelecimento.";
+
+
+
+  const paragrafo = document.createElement("p");
+
+  paragrafo.style.marginTop = "10px";
+
+  const link = document.createElement("a");
+
+  link.href = url;
+
+  link.target = "_blank";
+
+  link.rel = "noopener";
+
+  link.textContent = "Abrir no Google Maps ↗";
+
+
+  paragrafo.appendChild(link);
+
+  card.appendChild(titulo);
+
+  card.appendChild(descricao);
+
+  card.appendChild(paragrafo);
+
+  lugares.appendChild(card);
+
+
+
+  const mapa = document.createElement("iframe");
+
+  mapa.title = "Mapa de lugares encontrados";
+
+  mapa.style.width = "100%";
+
+  mapa.style.height = "360px";
+
+  mapa.style.border = "0";
+
+  mapa.style.borderRadius = "18px";
+
+  mapa.style.marginTop = "15px";
+
+  mapa.loading = "lazy";
+
+  mapa.src =
+
+    "https://maps.google.com/maps?q=" +
+
+    encodeURIComponent(busca) +
+
+    "&output=embed";
+
+  lugares.appendChild(mapa);
+
+}
+
+
+
+form.onsubmit = async (e) => {
+
+  e.preventDefault();
+
+  if (!carregado || !usuarioAtual) {
+
+    return;
+
+  }
+
+  const mensagem = txt.value.trim();
+
+  if (!mensagem) {
+
+    return;
+
+  }
+
+  add("user", mensagem);
+
+  txt.value = "";
+
+  txt.focus();
+
+
+
+  const digitando = document.createElement("p");
+
+  digitando.className = "msg bot";
+
+  digitando.textContent = "Estou pensando...";
+
+  digitando.id = "digitando";
+
+  msgs.appendChild(digitando);
+
+  msgs.scrollTop = msgs.scrollHeight;
+
+
+  setTimeout(() => {
+
+    try {
+
+      const resposta = responder(mensagem);
+
+      digitando.remove();
+
+      add("bot", resposta);
+
+    } catch (erro) {
+
+      console.error("Erro na resposta:", erro);
+
+      digitando.remove();
+
+      add(
+
+        "bot",
+
+        "Desculpe, tive um problema ao processar sua mensagem. Pode tentar novamente?"
+
+      );
+
+    }
+
+  }, 400);
+
+};
+
+
+
+nova.onclick = async () => {
+
+  if (!carregado || !usuarioAtual) {
+
+    return;
+
+  }
+
+  conversa = [];
+
+  msgs.innerHTML = "";
+
+  lugares.innerHTML = `
+
+    <p class="empty">
+
+      Peça um lugar e os resultados aparecem aqui.
+
+    </p>
+
+  `;
+
+  inicio();
+
+  await salvarDados();
+
+};
+
+
+
+onAuthStateChanged(auth, async (usuario) => {
+
+  if (!usuario) {
+
+    location.href = "login.html";
+
+    return;
+
+  }
+
+  if (
+
+    usuarioAtual &&
+
+    usuarioAtual.uid === usuario.uid &&
+
+    carregado
+
+  ) {
+
+    return;
+
+  }
+
+  usuarioAtual = usuario;
+
+  carregado = false;
+
+  msgs.innerHTML = "";
+
+  definirReferencia(usuario.uid);
+
+  await carregarDados();
+
+});
+
+</script>
+
+</main>
+
+</body>
+
+</html>

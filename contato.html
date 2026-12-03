@@ -1,0 +1,153 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Fale conosco — incluAI</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css">
+
+<!-- EmailJS -->
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
+<script src="script.js"></script>
+
+</head>
+
+<body>
+
+<main id="conteudo">
+
+    <section class="container block" style="max-width:700px">
+
+        <h1 class="title">Fale conosco</h1>
+
+        <p class="lead">
+            Sugestões, parcerias ou dúvidas — adoramos ouvir você.
+        </p>
+
+        <form
+            class="card"
+            id="formContato"
+            style="margin-top:28px"
+        >
+
+            <div class="field">
+
+                <label for="n">Nome</label>
+
+                <input
+                    id="n"
+                    name="nome"
+                    type="text"
+                    required
+                >
+
+            </div>
+
+            <div class="field">
+
+                <label for="e">E-mail</label>
+
+                <input
+                    id="e"
+                    name="email"
+                    type="email"
+                    required
+                >
+
+            </div>
+
+            <div class="field">
+
+                <label for="m">Mensagem</label>
+
+                <textarea
+                    id="m"
+                    name="mensagem"
+                    rows="5"
+                    required
+                ></textarea>
+
+            </div>
+
+            <button class="btn" type="submit" id="btnEnviar">
+                Enviar
+            </button>
+
+            <p
+                id="statusEnvio"
+                role="status"
+                aria-live="polite"
+                style="margin-top:12px"
+            ></p>
+
+        </form>
+
+    </section>
+
+</main>
+
+<script>
+
+// Inicialização do EmailJS
+emailjs.init({
+    publicKey: "G6pZKfJ363vjuV3t2"
+});
+
+// Envio do formulário
+document.getElementById("formContato").addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const formulario = this;
+    const botao = document.getElementById("btnEnviar");
+    const status = document.getElementById("statusEnvio");
+
+    botao.disabled = true;
+    botao.textContent = "Enviando...";
+    status.textContent = "";
+
+    // Dados enviados ao template do EmailJS
+    const parametros = {
+        name: formulario.nome.value.trim(),
+        email: formulario.email.value.trim(),
+        title: "Nova mensagem do incluAI",
+        message: formulario.mensagem.value.trim()
+    };
+
+    try {
+
+        await emailjs.send(
+            "service_5iwm2yo",
+            "template_ylk6wg2",
+            parametros
+        );
+
+        status.textContent = "Mensagem enviada com sucesso! Obrigada pelo contato.";
+
+        formulario.reset();
+
+    } catch (erro) {
+
+        console.error("Erro ao enviar mensagem:", erro);
+        status.textContent = "Não foi possível enviar sua mensagem. Tente novamente.";
+
+    } finally {
+        
+        botao.disabled = false;
+        botao.textContent = "Enviar";
+    }
+
+});
+
+</script>
+
+</body>
+</html>

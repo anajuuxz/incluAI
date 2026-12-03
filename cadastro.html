@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadastro — incluAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="script.js"></script>
+</head>
+
+<body>
+  <main id="conteudo">
+    <section class="container split">
+      <div class="panel">
+        <h1 style="font-size:2.4rem">Crie sua conta</h1>
+        <p style="margin-top:16px;opacity:.9">Depois do cadastro, nossa assistente vai conversar com você para entender suas necessidades e indicar lugares acessíveis.</p>
+      </div>
+
+        <form class="card" id="form">
+          <div class="field">
+            <label for="nome">Nome</label><input id="nome" required autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="email">E-mail</label>
+            <input id="email" type="email" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="senha">Senha</label>
+            <input id="senha" type="password" minlength="6" required>
+          </div>
+          <button class="btn" style="width:100%">Cadastrar</button>
+            <p style="text-align:center; margin-top:20px">Já tem uma conta?<a href="login.html">Entrar</a></p>
+        </form>
+    </section>
+
+<script type="module">
+import { auth, db } from "./firebase.js";
+
+import {
+  createUserWithEmailAndPassword
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  doc,
+  setDoc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const form = document.getElementById("form");
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const nome = document.getElementById("nome").value.trim();
+  const email = document.getElementById("email").value.trim();
+  const senha = document.getElementById("senha").value;
+
+  try {
+    // Criar usuário no Firebase Authentication
+    const resultado = await createUserWithEmailAndPassword(
+      auth,
+      email,
+      senha
+    );
+
+    const usuario = resultado.user;
+
+    // Salvar informações no Firestore
+    await setDoc(doc(db, "usuarios", usuario.uid), {
+      nome: nome,
+      email: email,
+      criadoEm: serverTimestamp()
+    });
+
+    // Manter compatibilidade com o sistema atual
+    localStorage.setItem("incluai_user", JSON.stringify({
+      uid: usuario.uid,
+      nome: nome,
+      email: email
+    }));
+
+    localStorage.setItem("incluai_perfil", JSON.stringify({
+      nome: nome
+    }));
+
+    alert("Cadastro realizado com sucesso!");
+
+    location.href = "assistente.html";
+
+  } catch (erro) {
+    console.error(erro);
+    alert("Não foi possível realizar o cadastro: " + erro.message);
+  }
+});
+</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meu perfil — incluAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+
+<script src="script.js"></script>
+</head>
+
+<body>
+
+<main id="conteudo">
+
+<section class="container block" style="max-width:760px">
+
+  <h1 class="title" id="titulo">Meu perfil</h1>
+
+  <p class="lead" id="mail"></p>
+
+  <form class="card" id="f" style="margin-top:28px">
+
+    <div class="field">
+      <label for="nome">Nome</label>
+      <input id="nome" type="text">
+    </div>
+
+    <div class="field">
+      <label for="cidade">Cidade</label>
+      <input id="cidade" type="text">
+    </div>
+
+    <div class="field">
+
+      <label>Minhas deficiências</label>
+
+      <div class="chips" id="chips"></div>
+
+    </div>
+
+    <div class="field">
+
+      <label for="nec">Necessidades</label>
+
+      <textarea
+        id="nec"
+        rows="4"
+        placeholder="Ex: preciso de rampa e banheiro adaptado"
+      ></textarea>
+
+    </div>
+
+    <button class="btn" id="salvar" type="submit">
+      Salvar perfil
+    </button>
+
+  </form>
+
+</section>
+
+<script type="module">
+
+import { auth, db } from "./firebase.js";
+
+import {
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+
+const OPC = {
+  fisica: "Física",
+  visual: "Visual",
+  auditiva: "Auditiva",
+  intelectual: "Intelectual",
+  autismo: "Autismo (TEA)",
+  multipla: "Múltipla"
+};
+
+
+const form = document.getElementById("f");
+const nome = document.getElementById("nome");
+const cidade = document.getElementById("cidade");
+const nec = document.getElementById("nec");
+
+const titulo = document.getElementById("titulo");
+const mail = document.getElementById("mail");
+
+const chips = document.getElementById("chips");
+const salvar = document.getElementById("salvar");
+
+
+let usuarioAtual = null;
+
+
+
+chips.innerHTML = Object.entries(OPC)
+  .map(([k, v]) => `
+    <button
+      type="button"
+      class="chip"
+      data-k="${k}"
+      aria-pressed="false"
+    >
+      ${v}
+    </button>
+  `)
+  .join("");
+
+
+chips.addEventListener("click", (e) => {
+
+  const botao = e.target.closest(".chip");
+
+  if (!botao) return;
+
+  const ativo =
+    botao.getAttribute("aria-pressed") === "true";
+
+  botao.setAttribute("aria-pressed", String(!ativo));
+
+});
+
+
+
+async function carregarPerfil(usuario) {
+
+  try {
+
+    usuarioAtual = usuario;
+
+    mail.textContent = usuario.email || "";
+
+    const referencia = doc(
+      db,
+      "usuarios",
+      usuario.uid
+    );
+
+    const resultado = await getDoc(referencia);
+
+    if (resultado.exists()) {
+
+      const dados = resultado.data();
+
+      nome.value = dados.nome || "";
+
+      cidade.value = dados.cidade || "";
+
+      nec.value = dados.necessidades || "";
+
+      const deficiencias = Array.isArray(dados.deficiencias)
+        ? dados.deficiencias
+        : [];
+
+      chips.querySelectorAll(".chip").forEach(botao => {
+
+        botao.setAttribute(
+          "aria-pressed",
+          String(deficiencias.includes(botao.dataset.k))
+        );
+
+      });
+
+      titulo.textContent = dados.nome || "Meu perfil";
+
+    } else {
+
+      nome.value = "";
+      cidade.value = "";
+      nec.value = "";
+
+      chips.querySelectorAll(".chip").forEach(botao => {
+        botao.setAttribute("aria-pressed", "false");
+      });
+
+      titulo.textContent = "Meu perfil";
+
+    }
+
+  } catch (erro) {
+
+    console.error("Erro ao carregar perfil:", erro);
+
+    toast("Não foi possível carregar seu perfil.");
+
+  }
+
+}
+
+
+
+onAuthStateChanged(auth, async (usuario) => {
+
+  if (!usuario) {
+
+    location.href = "cadastro.html";
+
+    return;
+
+  }
+
+  await carregarPerfil(usuario);
+
+});
+
+
+
+form.addEventListener("submit", async (e) => {
+
+  e.preventDefault();
+
+  if (!usuarioAtual) {
+
+    toast("Faça login para salvar seu perfil.");
+
+    return;
+
+  }
+
+  salvar.disabled = true;
+
+  salvar.textContent = "Salvando...";
+
+  try {
+
+    const referencia = doc(
+      db,
+      "usuarios",
+      usuarioAtual.uid
+    );
+
+    const dadosAtuais = await getDoc(referencia);
+
+    const dados = {
+
+      nome: nome.value.trim(),
+
+      email: usuarioAtual.email || "",
+
+      cidade: cidade.value.trim(),
+
+      necessidades: nec.value.trim(),
+
+      deficiencias: Array.from(
+        chips.querySelectorAll('[aria-pressed="true"]')
+      ).map(botao => botao.dataset.k),
+
+      atualizadoEm: serverTimestamp()
+
+    };
+
+
+    if (!dadosAtuais.exists()) {
+
+      dados.criadoEm = serverTimestamp();
+
+    }
+
+
+    await setDoc(
+      referencia,
+      dados,
+      { merge: true }
+    );
+
+
+    titulo.textContent = dados.nome || "Meu perfil";
+
+    toast("Perfil salvo com sucesso!");
+
+  } catch (erro) {
+
+    console.error("Erro ao salvar perfil:", erro);
+
+    if (erro.code === "permission-denied") {
+
+      toast("Permissão negada pelo Firestore.");
+
+    } else {
+
+      toast("Erro ao salvar perfil. Tente novamente.");
+
+    }
+
+  } finally {
+
+    salvar.disabled = false;
+
+    salvar.textContent = "Salvar perfil";
+
+  }
+
+});
+
+</script>
+
+</main>
+
+</body>
+</html>

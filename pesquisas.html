@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pesquisas salvas — incluAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+
+<script src="script.js"></script>
+
+</head>
+
+<body>
+
+<main id="conteudo">
+
+<section class="container block" style="max-width:860px">
+
+  <h1 class="title">Pesquisas salvas</h1>
+
+  <p class="lead">
+    Toda busca feita pela assistente fica guardada aqui.
+  </p>
+
+  <div id="lista"  style="margin-top:28px;display:grid;gap:14px">
+    <p class="empty">Carregando pesquisas...</p>
+  </div>
+
+</section>
+
+<script type="module">
+
+import { auth, db } from "./firebase.js";
+
+import {
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  doc,
+  getDoc,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+
+const lista = document.getElementById("lista");
+
+let usuarioAtual = null;
+let pesquisas = [];
+let referencia = null;
+let carregado = false;
+
+
+async function carregarPesquisas() {
+
+  try {
+
+    const documento = await getDoc(referencia);
+
+    if (documento.exists()) {
+
+      const dados = documento.data();
+
+      pesquisas = dados.pesquisas || [];
+
+    } else {
+
+      pesquisas = [];
+
+    }
+
+    carregado = true;
+
+    render();
+
+  } catch (erro) {
+
+    console.error("Erro ao carregar pesquisas:", erro);
+
+    lista.innerHTML = `
+      <p class="empty">
+        Não foi possível carregar suas pesquisas.
+      </p>
+    `;
+
+  }
+
+}
+
+
+function render() {
+
+  lista.innerHTML = "";
+
+  if (pesquisas.length === 0) {
+
+    lista.innerHTML = `
+      <p class="empty">
+        Nenhuma pesquisa ainda.
+      </p>
+    `;
+
+    return;
+
+  }
+
+  pesquisas.forEach((pesquisa, i) => {
+
+    const card = document.createElement("div");
+
+    card.className = "card";
+
+    card.style.display = "flex";
+    card.style.justifyContent = "space-between";
+    card.style.gap = "12px";
+    card.style.alignItems = "center";
+
+
+    const informacoes = document.createElement("div");
+
+    const titulo = document.createElement("strong");
+
+    titulo.textContent = pesquisa.busca || "Pesquisa sem título";
+
+    const data = document.createElement("p");
+
+    data.textContent = pesquisa.data || "";
+
+
+    informacoes.appendChild(titulo);
+    informacoes.appendChild(data);
+
+
+    const acoes = document.createElement("div");
+
+    acoes.className = "actions";
+
+    acoes.style.margin = "0";
+
+
+    const link = document.createElement("a");
+
+    link.className = "btn small";
+
+    link.target = "_blank";
+
+    link.rel = "noopener";
+
+    link.href =
+      "https://www.google.com/maps/search/" +
+      encodeURIComponent(pesquisa.busca || "");
+
+    link.textContent = "Ver no mapa";
+
+
+    const excluir = document.createElement("button");
+
+    excluir.className = "btn outline small";
+
+    excluir.type = "button";
+
+    excluir.textContent = "Excluir";
+
+    excluir.dataset.index = i;
+
+
+    acoes.appendChild(link);
+
+    acoes.appendChild(excluir);
+
+
+    card.appendChild(informacoes);
+
+    card.appendChild(acoes);
+
+    lista.appendChild(card);
+
+  });
+
+}
+
+
+lista.addEventListener("click", async (e) => {
+
+  const botao = e.target.closest("button[data-index]");
+
+  if (!botao || !carregado || !usuarioAtual) return;
+
+  const indice = Number(botao.dataset.index);
+
+  if (
+    !Number.isInteger(indice) ||
+    indice < 0 ||
+    indice >= pesquisas.length
+  ) return;
+
+
+  botao.disabled = true;
+
+  botao.textContent = "Excluindo...";
+
+
+  const anteriores = [...pesquisas];
+
+  pesquisas.splice(indice, 1);
+
+  render();
+
+
+  try {
+
+    await setDoc(referencia, {
+
+      pesquisas: pesquisas,
+
+      atualizadoEm: new Date()
+
+    }, {
+
+      merge: true
+
+    });
+
+  } catch (erro) {
+
+    console.error("Erro ao excluir pesquisa:", erro);
+
+    pesquisas = anteriores;
+
+    render();
+
+    alert("Não foi possível excluir a pesquisa.");
+
+  }
+
+});
+
+
+onAuthStateChanged(auth, async (usuario) => {
+
+  if (!usuario) {
+
+    location.href = "login.html";
+
+    return;
+
+  }
+
+  usuarioAtual = usuario;
+
+  carregado = false;
+
+  pesquisas = [];
+
+  lista.innerHTML = `
+    <p class="empty">Carregando pesquisas...</p>
+  `;
+
+
+  referencia = doc(
+    db,
+    "usuarios",
+    usuario.uid,
+    "dados",
+    "assistente"
+  );
+
+
+  await carregarPesquisas();
+
+});
+
+</script>
+
+</main>
+
+</body>
+</html>
